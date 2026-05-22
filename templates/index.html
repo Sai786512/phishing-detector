@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — Email Threat Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0a0c10;
+    --surface:  #0f1318;
+    --card:     #141920;
+    --border:   #1e2730;
+    --accent:   #00e5ff;
+    --danger:   #ff3b5c;
+    --safe:     #00e676;
+    --warn:     #ffb300;
+    --text:     #c8d6e5;
+    --dim:      #4a5568;
+    --mono:     'Share Tech Mono', monospace;
+    --sans:     'Syne', sans-serif;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content:'';
+    position:fixed; inset:0; z-index:0;
+    background-image:
+      linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none;
+  }
+
+  /* Glow orb */
+  body::after {
+    content:'';
+    position:fixed; top:-200px; right:-200px;
+    width:600px; height:600px; z-index:0;
+    background: radial-gradient(circle, rgba(0,229,255,.06) 0%, transparent 70%);
+    pointer-events:none;
+  }
+
+  .container { max-width:1100px; margin:0 auto; padding:0 24px; position:relative; z-index:1; }
+
+  /* ── HEADER ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,12,16,.9);
+    backdrop-filter: blur(12px);
+    position: sticky; top:0; z-index:100;
+  }
+  .header-inner {
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 16px 24px;
+    max-width:1100px; margin:0 auto;
+  }
+  .logo {
+    display:flex; align-items:center; gap:12px;
+  }
+  .logo-icon {
+    width:36px; height:36px;
+    background: linear-gradient(135deg,#00e5ff,#0080ff);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px;
+  }
+  .logo-text { font-size:20px; font-weight:800; letter-spacing:.5px; }
+  .logo-text span { color:var(--accent); }
+  .header-badge {
+    font-family:var(--mono); font-size:11px;
+    color:var(--safe); border:1px solid var(--safe);
+    padding:4px 10px; border-radius:2px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .header-badge::before {
+    content:''; width:6px; height:6px;
+    background:var(--safe); border-radius:50%;
+    animation: pulse-dot 2s infinite;
+  }
+  @keyframes pulse-dot {
+    0%,100%{opacity:1;transform:scale(1)}
+    50%{opacity:.4;transform:scale(.8)}
+  }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 56px 0 40px;
+    text-align: center;
+  }
+  .hero-eyebrow {
+    font-family:var(--mono); font-size:12px; color:var(--accent);
+    letter-spacing:3px; text-transform:uppercase; margin-bottom:16px;
+  }
+  .hero h1 {
+    font-size: clamp(32px,5vw,56px);
+    font-weight:800; line-height:1.1;
+    color:#fff; margin-bottom:16px;
+  }
+  .hero h1 span {
+    background: linear-gradient(90deg,var(--accent),#0080ff);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+  }
+  .hero-sub {
+    font-size:16px; color:var(--dim); max-width:480px; margin:0 auto;
+    line-height:1.6;
+  }
+
+  /* ── METRICS BAR ── */
+  .metrics-bar {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:12px;
+    margin-bottom:32px;
+  }
+  .metric-card {
+    background:var(--card); border:1px solid var(--border);
+    border-radius:8px; padding:20px;
+    position:relative; overflow:hidden;
+    transition: border-color .2s, transform .2s;
+  }
+  .metric-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+  .metric-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background:linear-gradient(90deg,var(--accent),transparent);
+  }
+  .metric-label { font-family:var(--mono); font-size:10px; color:var(--dim); letter-spacing:2px; text-transform:uppercase; margin-bottom:8px; }
+  .metric-value { font-size:32px; font-weight:800; color:#fff; }
+  .metric-value span { font-size:16px; color:var(--dim); }
+  .metric-sub { font-family:var(--mono); font-size:11px; color:var(--safe); margin-top:4px; }
+
+  /* ── MAIN LAYOUT ── */
+  .main-grid {
+    display:grid; grid-template-columns:1fr 380px; gap:24px;
+    margin-bottom:32px;
+  }
+
+  /* ── ANALYZER ── */
+  .analyzer-panel {
+    background:var(--card); border:1px solid var(--border); border-radius:8px;
+    overflow:hidden;
+  }
+  .panel-header {
+    padding:16px 20px;
+    border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .panel-title {
+    font-family:var(--mono); font-size:12px; color:var(--accent);
+    letter-spacing:2px; text-transform:uppercase;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel-title::before { content:'//'; color:var(--dim); }
+  .sample-btns { display:flex; gap:8px; }
+  .btn-sample {
+    font-family:var(--mono); font-size:11px; padding:5px 12px;
+    border-radius:3px; cursor:pointer; border:1px solid;
+    transition:all .2s; background:transparent;
+  }
+  .btn-phishing { color:var(--danger); border-color:var(--danger); }
+  .btn-phishing:hover { background:rgba(255,59,92,.12); }
+  .btn-safe { color:var(--safe); border-color:var(--safe); }
+  .btn-safe:hover { background:rgba(0,230,118,.12); }
+
+  textarea {
+    width:100%; height:200px;
+    background:#0a0d12; border:none; outline:none;
+    color:var(--text); font-family:var(--mono); font-size:13px;
+    padding:20px; line-height:1.7; resize:vertical;
+    border-bottom:1px solid var(--border);
+  }
+  textarea::placeholder { color:#2a3544; }
+
+  .analyze-footer {
+    padding:16px 20px;
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .char-count { font-family:var(--mono); font-size:11px; color:var(--dim); }
+
+  .btn-analyze {
+    background:linear-gradient(135deg,var(--accent),#0080ff);
+    color:#000; font-family:var(--sans); font-weight:700;
+    font-size:14px; padding:11px 28px; border:none;
+    border-radius:4px; cursor:pointer;
+    transition: transform .2s, box-shadow .2s;
+    letter-spacing:.5px;
+  }
+  .btn-analyze:hover { transform:translateY(-1px); box-shadow:0 4px 20px rgba(0,229,255,.3); }
+  .btn-analyze:active { transform:none; }
+  .btn-analyze:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+  /* ── RESULT ── */
+  .result-box {
+    margin:0 20px 20px;
+    border-radius:6px; overflow:hidden;
+    display:none; animation:slideDown .3s ease;
+  }
+  @keyframes slideDown {
+    from{opacity:0;transform:translateY(-10px)}
+    to{opacity:1;transform:translateY(0)}
+  }
+  .result-box.show { display:block; }
+
+  .result-header {
+    padding:20px 24px;
+    display:flex; align-items:center; gap:16px;
+  }
+  .result-icon { font-size:32px; }
+  .result-label { font-family:var(--mono); font-size:11px; letter-spacing:2px; text-transform:uppercase; margin-bottom:4px; opacity:.7; }
+  .result-verdict { font-size:26px; font-weight:800; }
+  .result-conf { font-family:var(--mono); font-size:12px; margin-top:4px; opacity:.8; }
+
+  .result-phishing { background:rgba(255,59,92,.1); border:1px solid rgba(255,59,92,.3); }
+  .result-phishing .result-verdict { color:var(--danger); }
+  .result-safe { background:rgba(0,230,118,.08); border:1px solid rgba(0,230,118,.25); }
+  .result-safe .result-verdict { color:var(--safe); }
+
+  .prob-bars {
+    padding:0 24px 16px;
+    display:grid; grid-template-columns:1fr 1fr; gap:12px;
+  }
+  .prob-item { }
+  .prob-label {
+    font-family:var(--mono); font-size:10px; color:var(--dim);
+    letter-spacing:1.5px; text-transform:uppercase; margin-bottom:6px;
+    display:flex; justify-content:space-between;
+  }
+  .prob-track {
+    height:6px; background:var(--border); border-radius:3px; overflow:hidden;
+  }
+  .prob-fill {
+    height:100%; border-radius:3px;
+    transition:width .8s cubic-bezier(.4,0,.2,1);
+  }
+  .prob-fill-danger { background:linear-gradient(90deg,var(--danger),#ff6b8a); }
+  .prob-fill-safe { background:linear-gradient(90deg,var(--safe),#69f0ae); }
+
+  .flags-section { padding:0 24px 20px; }
+  .flags-title { font-family:var(--mono); font-size:10px; color:var(--warn); letter-spacing:2px; text-transform:uppercase; margin-bottom:10px; }
+  .flag-chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .flag-chip {
+    font-family:var(--mono); font-size:11px;
+    background:rgba(255,179,0,.08); color:var(--warn);
+    border:1px solid rgba(255,179,0,.25);
+    padding:4px 10px; border-radius:2px;
+  }
+  .no-flags { font-family:var(--mono); font-size:11px; color:var(--safe); }
+
+  /* ── SIDEBAR ── */
+  .sidebar { display:flex; flex-direction:column; gap:16px; }
+
+  .info-card {
+    background:var(--card); border:1px solid var(--border); border-radius:8px;
+    overflow:hidden;
+  }
+  .info-card-header {
+    padding:12px 16px;
+    border-bottom:1px solid var(--border);
+    font-family:var(--mono); font-size:10px;
+    color:var(--dim); letter-spacing:2px; text-transform:uppercase;
+  }
+  .info-card-body { padding:16px; }
+
+  /* confusion matrix */
+  .cm-grid {
+    display:grid; grid-template-columns:1fr 1fr; gap:8px;
+    margin-top:8px;
+  }
+  .cm-cell {
+    border-radius:4px; padding:12px; text-align:center;
+  }
+  .cm-tp { background:rgba(0,230,118,.1); border:1px solid rgba(0,230,118,.2); }
+  .cm-tn { background:rgba(0,229,255,.08); border:1px solid rgba(0,229,255,.15); }
+  .cm-fp { background:rgba(255,179,0,.08); border:1px solid rgba(255,179,0,.15); }
+  .cm-fn { background:rgba(255,59,92,.08); border:1px solid rgba(255,59,92,.15); }
+  .cm-count { font-size:24px; font-weight:800; color:#fff; }
+  .cm-label { font-family:var(--mono); font-size:9px; color:var(--dim); margin-top:4px; letter-spacing:1px; }
+  .cm-axis {
+    font-family:var(--mono); font-size:9px; color:var(--dim);
+    display:flex; justify-content:space-around; margin-top:8px;
+  }
+
+  /* cv scores */
+  .cv-bars { display:flex; flex-direction:column; gap:6px; margin-top:4px; }
+  .cv-row { display:flex; align-items:center; gap:10px; }
+  .cv-label { font-family:var(--mono); font-size:10px; color:var(--dim); width:40px; }
+  .cv-track { flex:1; height:8px; background:var(--border); border-radius:4px; overflow:hidden; }
+  .cv-fill { height:100%; background:linear-gradient(90deg,var(--accent),#0080ff); border-radius:4px; }
+  .cv-val { font-family:var(--mono); font-size:10px; color:var(--accent); width:38px; text-align:right; }
+
+  /* feature list */
+  .feature-list { list-style:none; }
+  .feature-list li {
+    padding:8px 0; border-bottom:1px solid var(--border);
+    font-family:var(--mono); font-size:12px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .feature-list li:last-child { border-bottom:none; }
+  .feature-list li::before { content:'›'; color:var(--accent); }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top:1px solid var(--border); padding:20px 0;
+    text-align:center; font-family:var(--mono);
+    font-size:11px; color:var(--dim);
+  }
+
+  /* ── SCANNING ANIMATION ── */
+  .scanning {
+    display:none; padding:20px; text-align:center;
+    font-family:var(--mono); font-size:13px; color:var(--accent);
+  }
+  .scanning.show { display:block; }
+  .scan-bar {
+    height:2px; background:var(--border); border-radius:1px;
+    margin:12px 0 0; overflow:hidden;
+  }
+  .scan-fill {
+    height:100%; width:0; background:var(--accent);
+    animation:scanAnim 1s ease-in-out forwards;
+  }
+  @keyframes scanAnim { to{width:100%} }
+
+  @media(max-width:800px){
+    .main-grid { grid-template-columns:1fr; }
+    .metrics-bar { grid-template-columns:1fr 1fr; }
+    .sidebar { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">🛡</div>
+      <div class="logo-text">Phish<span>Guard</span></div>
+    </div>
+    <div class="header-badge">MODEL ONLINE</div>
+  </div>
+</header>
+
+<div class="container">
+  <section class="hero">
+    <div class="hero-eyebrow">// Machine Learning Threat Detection</div>
+    <h1>Detect <span>Phishing Emails</span><br>Instantly</h1>
+    <p class="hero-sub">Powered by a Random Forest classifier trained on 300 real-world email patterns. Analyze any email for phishing threats in milliseconds.</p>
+  </section>
+
+  <!-- METRICS BAR -->
+  <div class="metrics-bar">
+    <div class="metric-card">
+      <div class="metric-label">Accuracy</div>
+      <div class="metric-value">{{ metrics.accuracy }}<span>%</span></div>
+      <div class="metric-sub">▲ HIGH CONFIDENCE</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Precision</div>
+      <div class="metric-value">{{ metrics.precision }}<span>%</span></div>
+      <div class="metric-sub">PHISHING DETECTION</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Recall</div>
+      <div class="metric-value">{{ metrics.recall }}<span>%</span></div>
+      <div class="metric-sub">THREAT COVERAGE</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">F1 Score</div>
+      <div class="metric-value">{{ metrics.f1 }}<span>%</span></div>
+      <div class="metric-sub">CV MEAN: {{ metrics.cv_mean }}%</div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- LEFT: ANALYZER -->
+    <div class="analyzer-panel">
+      <div class="panel-header">
+        <div class="panel-title">Email Analyzer</div>
+        <div class="sample-btns">
+          <button class="btn-sample btn-phishing" onclick="loadSample('phishing')">⚠ Load Phishing</button>
+          <button class="btn-sample btn-safe" onclick="loadSample('safe')">✓ Load Safe</button>
+        </div>
+      </div>
+      <textarea id="emailInput" placeholder="Paste or type email content here...
+e.g. 'URGENT: Your account has been compromised! Click here to verify...'"></textarea>
+      <div class="analyze-footer">
+        <span class="char-count" id="charCount">0 characters</span>
+        <button class="btn-analyze" onclick="analyzeEmail()">▶ ANALYZE EMAIL</button>
+      </div>
+
+      <!-- Scanning animation -->
+      <div class="scanning" id="scanAnim">
+        <div>⚡ SCANNING EMAIL CONTENT...</div>
+        <div class="scan-bar"><div class="scan-fill" id="scanFill"></div></div>
+      </div>
+
+      <!-- Result -->
+      <div class="result-box" id="resultBox">
+        <div class="result-header">
+          <div class="result-icon" id="resultIcon"></div>
+          <div>
+            <div class="result-label">Classification Result</div>
+            <div class="result-verdict" id="resultVerdict"></div>
+            <div class="result-conf" id="resultConf"></div>
+          </div>
+        </div>
+        <div class="prob-bars">
+          <div class="prob-item">
+            <div class="prob-label"><span>PHISHING</span><span id="phishPct">0%</span></div>
+            <div class="prob-track"><div class="prob-fill prob-fill-danger" id="phishBar" style="width:0%"></div></div>
+          </div>
+          <div class="prob-item">
+            <div class="prob-label"><span>SAFE</span><span id="safePct">0%</span></div>
+            <div class="prob-track"><div class="prob-fill prob-fill-safe" id="safeBar" style="width:0%"></div></div>
+          </div>
+        </div>
+        <div class="flags-section">
+          <div class="flags-title">⚑ Threat Indicators</div>
+          <div class="flag-chips" id="flagChips"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: SIDEBAR -->
+    <div class="sidebar">
+
+      <!-- Confusion Matrix -->
+      <div class="info-card">
+        <div class="info-card-header">Confusion Matrix</div>
+        <div class="info-card-body">
+          <div class="cm-grid">
+            <div class="cm-cell cm-tp">
+              <div class="cm-count">{{ metrics.confusion_matrix[1][1] }}</div>
+              <div class="cm-label">TRUE POS</div>
+            </div>
+            <div class="cm-cell cm-fp">
+              <div class="cm-count">{{ metrics.confusion_matrix[0][1] }}</div>
+              <div class="cm-label">FALSE POS</div>
+            </div>
+            <div class="cm-cell cm-fn">
+              <div class="cm-count">{{ metrics.confusion_matrix[1][0] }}</div>
+              <div class="cm-label">FALSE NEG</div>
+            </div>
+            <div class="cm-cell cm-tn">
+              <div class="cm-count">{{ metrics.confusion_matrix[0][0] }}</div>
+              <div class="cm-label">TRUE NEG</div>
+            </div>
+          </div>
+          <div class="cm-axis">
+            <span>Pred: Safe</span>
+            <span>Pred: Phish</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CV Scores -->
+      <div class="info-card">
+        <div class="info-card-header">5-Fold Cross Validation</div>
+        <div class="info-card-body">
+          <div class="cv-bars">
+            {% for score in metrics.cv_scores %}
+            <div class="cv-row">
+              <div class="cv-label">Fold {{ loop.index }}</div>
+              <div class="cv-track"><div class="cv-fill" style="width:{{ score }}%"></div></div>
+              <div class="cv-val">{{ score }}%</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Features -->
+      <div class="info-card">
+        <div class="info-card-header">Extracted Features</div>
+        <div class="info-card-body">
+          <ul class="feature-list">
+            <li>URL & domain analysis</li>
+            <li>Urgency keyword count</li>
+            <li>Money/prize language</li>
+            <li>Threat & coercion words</li>
+            <li>Sensitive info requests</li>
+            <li>Excessive punctuation</li>
+            <li>ALL CAPS word count</li>
+            <li>TF-IDF n-gram features</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    PhishGuard · Random Forest Classifier · Trained on {{ metrics.train_size + metrics.test_size }} samples · Test set: {{ metrics.test_size }} emails
+  </div>
+</footer>
+
+<script>
+const textarea = document.getElementById('emailInput');
+const charCount = document.getElementById('charCount');
+
+textarea.addEventListener('input', () => {
+  charCount.textContent = textarea.value.length + ' characters';
+});
+
+async function loadSample(kind) {
+  const res = await fetch('/sample/' + kind);
+  const data = await res.json();
+  textarea.value = data.text;
+  charCount.textContent = data.text.length + ' characters';
+}
+
+async function analyzeEmail() {
+  const text = textarea.value.trim();
+  if (!text) { alert('Please enter email content to analyze.'); return; }
+
+  const btn = document.querySelector('.btn-analyze');
+  btn.disabled = true;
+
+  const resultBox = document.getElementById('resultBox');
+  const scanAnim  = document.getElementById('scanAnim');
+
+  resultBox.classList.remove('show');
+  resultBox.className = 'result-box';
+
+  scanAnim.classList.add('show');
+
+  // Reset scan fill
+  const fill = document.getElementById('scanFill');
+  fill.style.animation = 'none'; fill.offsetHeight;
+  fill.style.animation = 'scanAnim 1s ease-in-out forwards';
+
+  await new Promise(r => setTimeout(r, 1100));
+  scanAnim.classList.remove('show');
+
+  const res  = await fetch('/predict', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ email: text })
+  });
+  const data = await res.json();
+
+  // Populate result
+  const isPhish = data.is_phishing;
+  resultBox.className = 'result-box show ' + (isPhish ? 'result-phishing' : 'result-safe');
+
+  document.getElementById('resultIcon').textContent    = isPhish ? '🚨' : '✅';
+  document.getElementById('resultVerdict').textContent = data.prediction;
+  document.getElementById('resultConf').textContent    = `Confidence: ${data.confidence}%`;
+
+  document.getElementById('phishPct').textContent = data.phishing_prob + '%';
+  document.getElementById('safePct').textContent  = data.safe_prob + '%';
+
+  setTimeout(() => {
+    document.getElementById('phishBar').style.width = data.phishing_prob + '%';
+    document.getElementById('safeBar').style.width  = data.safe_prob + '%';
+  }, 50);
+
+  // Flags
+  const fc = document.getElementById('flagChips');
+  fc.innerHTML = '';
+  if (data.flags.length === 0) {
+    fc.innerHTML = '<span class="no-flags">✓ No suspicious indicators found</span>';
+  } else {
+    data.flags.forEach(f => {
+      const chip = document.createElement('span');
+      chip.className = 'flag-chip';
+      chip.textContent = f;
+      fc.appendChild(chip);
+    });
+  }
+
+  btn.disabled = false;
+}
+
+// Enter key support
+textarea.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') analyzeEmail();
+});
+</script>
+</body>
+</html>
